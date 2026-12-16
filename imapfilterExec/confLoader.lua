@@ -41,27 +41,6 @@ function confLoader.tableHasKey( tab, key )
         return tab[ key ] ~= nil
 end
 
-function confLoader.accounts( )
-	conftab = model.scandir( "/root/imapfilter/" )
-	print ( "Found " ..#conftab .." Config Files!" )
-	local accounts = {}
-	local acc = 0
-
-	for i, confFile in ipairs( conftab ) do
-        	local conf = model.readConf( confFile )
-        	if conf ~= nil then
-                	local imapObj = IMAP {
-                	        server = conf.server,
-                        	username = conf.username,
-                        	password = conf.password,
-                	}
-               		accounts[ acc ] = { config = conf, imap = imapObj }
-                	acc = acc + 1
-        	end
-	end
-	return accounts
-end
-
 function confLoader.getVerboseOption( )
     if( os.getenv( "DETAILED_LOGGING" ) == "true" ) then
         return " --verbose"
