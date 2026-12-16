@@ -67,7 +67,7 @@ bayes_auto_learn_threshold_spam		9.0
 #   Use Pyzor
 #
 use_pyzor 1
-pyzor_options --homedir=/var/lib/spamassassin/
+pyzor_options --homedir=/var/lib/spamassassin/.pyzor
 
 #   DCC Settings
 #
