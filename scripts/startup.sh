@@ -10,15 +10,13 @@ if [ ! -f /root/currentState/startupDone ]; then
   mv /root/imapfilter/confLoader.lua /usr/share/lua/5.4/
   mv /root/imapfilter/imapfilterSettings.lua /usr/share/lua/5.4/
   echo "$CRON_MINUTE $CRON_HOUR * * *   root sa-update kill -HUP \`cat /var/run/spamd.pid\`" > /etc/cron.d/sa-update
-  #mkdir -p /var/run/dcc
-  #/var/dcc/libexec/dccifd -tREP,20 -tCMN,5, -llog -wwhiteclnt -Uuserdirs -SHELO -Smail_host -SSender -SList-ID
   if [ ! -d /var/lib/mailaccounts ]; then
     mkdir /var/lib/mailaccounts
   fi
   chown -R $USERNAME /var/lib/spamassassin
   su $USERNAME bash -c"
       cd ~$USERNAME
-      mkdir -p .razor .spamassassin .pyzor .dcc"
+      mkdir -p .razor .spamassassin .pyzor"
   if [ ! -f /var/lib/spamassassin/.razor/identity ]; then
     su $USERNAME razor-admin -register -l
   fi

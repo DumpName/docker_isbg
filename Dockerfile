@@ -24,7 +24,6 @@ ENV DEBIAN_FRONTEND=noninteractive \
 #Set Versions of used Software
 ARG SPAMC_VERSION=4.0.1-5
 ARG SPAMD_VERSION=4.0.1-5
-ARG DCC_VERSION=2.3.169
 ARG PYZOR_VERSION=1:1.1.2-1
 ARG RAZOR_VERSION=1:2.85-11
 ARG IMAPFILTER_VERSION=1:2.8.2+1-0.2+b1
@@ -36,20 +35,15 @@ ARG PYTHON_VERSION=3.13.5-1
 #Install Dependencies
 RUN apt-get update && \
     apt-get -y --no-install-recommends install \
-        wget ca-certificates cron curl gcc libc6-dev libdbd-mysql-perl \
-        libmail-dkim-perl libnet-ident-perl make gpg gpg-agent \
+        ca-certificates cron curl libdbd-mysql-perl \
+        libmail-dkim-perl libnet-ident-perl gpg gpg-agent \
         python3=$PYTHON_VERSION \
         python3-pip python3-venv \
         pyzor=$PYZOR_VERSION \
         razor=$RAZOR_VERSION \
         imapfilter=$IMAPFILTER_VERSION \
         spamd=$SPAMD_VERSION \
-        spamc=$SPAMC_VERSION && \
-    wget -O /root/dcc.tar.Z "https://www.dcc-servers.net/src/dcc/old/dcc-$DCC_VERSION.tar.Z" && \
-    tar xfvz /root/dcc.tar.Z -C /root/ && \
-    cd -- "/root/dcc-$DCC_VERSION" && \
-    CFLAGS="-O2 -fstack-protector" DCC_CFLAGS="-O2 -fstack-protector" ./configure --homedir=/var/lib/spamassassin/.dcc && make && make install && \
-    cd /root/
+        spamc=$SPAMC_VERSION
 # Install Spamassassin
 RUN usermod --uid $SPAMD_UID $USERNAME && \
     usermod --shell /bin/bash $USERNAME && \
@@ -68,14 +62,11 @@ RUN sed -i 's/^logfile = .*$/logfile = \/dev\/stderr/g' \
      /etc/razor/razor-agent.conf
 # cleanup
 RUN python3 -m pip cache purge && \
-    apt-get purge -y binutils libgcc-12-dev libc6-dev python-pip-whl python3-setuptools python3-pkg-resources python3-wheel \
-     linux-libc-dev make wget && \
+    apt-get purge -y python-pip-whl python3-setuptools python3-pkg-resources python3-wheel && \
     apt-get autoremove -y && \
     apt-get clean && \
     rm -rf /var/lib/apt/lists/* /tmp/* /var/log/* && \
-    rm -rf /root/.cache/* && \
-    rm -rf "/root/dcc-$DCC_VERSION" && \
-    rm -f /root/dcc.tar.Z
+    rm -rf /root/.cache/*
 
     # add imapfilter files
 COPY imapfilterExec/* /root/imapfilter/
