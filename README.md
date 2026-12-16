@@ -42,12 +42,14 @@ The following configurations are supported:
 | isGmail       | optional    | no      | Gmail has a few unique ways that they interact with a mail client. isbg must be considered to be a client due to interacting with the Gmail servers over IMAP, and thus, should conform to these special requirements for proper integration. |
 | spamSubject   | optional    |         | Messages with this prefix will automatically sorted to spam without scoring them, useful if your mailbox provider is offering this feature                                                                                                    |
 | report        | optional    | no      | Flag whether or not the `--noreport` for isbg should be set or not. yes = Flag is not set, no (Default) = Flag is set                                                                                                                         |
-| spamLifetime  | optional    |         | Duration in days after which the spam-messages in your spambox should be automatically deleted                                                                                                                                                |
-| mailLifetime  | optional    |         | Duration in days after which the INBOX-messages should be automatically deleted. USE THIS OPTION WITH CAUTION, YOUR MAILBOX WILL BE CLEARED!                                                                                                  |
+| spamLifetime  | optional    |         | Duration in days after which the spam-messages in your spambox should be automatically deleted.                                                                                                      |
+| mailLifetime  | optional    |         | Duration in days after which old INBOX messages are removed. By default they are moved to folders.trash; set deleteMail to yes to delete them instead (Gmail: moved to trash). Without either, they are left untouched.                       |
+| deleteMail    | optional    | no      | If yes, mailLifetime deletes old INBOX messages instead of moving them to folders.trash. Default no (safer).                                                                                                 |
 | folders.inbox | required    |         | Name of your inbox folder / mailbox. You might want to run the container with `LIST_FOLDERS` set to either `true` or `only` first to identify this.                                                                                           |
 | folders.spam  | required    |         | Name of your spam folder.                                                                                                                                                                                                                     |
 | folders.ham   | optional    |         | Ham folder where you can move wrong spam detections. Spamassassin will learn these in the next learning run as ham. Messages placed here will automatically be moved in your inbox after they have been learned.                              |
 | folders.sent  | optional    |         | Your mailbox for sent messages. Spamassassin will use this folder to learn ham messages.                                                                                                                                                      |
+| folders.trash | optional    |         | Trash folder used by mailLifetime. When deleteMail is not yes, old INBOX messages are moved here instead of being deleted.                                                                                                                    |
 
 ## Variables:
 
@@ -59,15 +61,15 @@ The following Docker Environment Variables can be set:
 | CRON_HOUR         | 1                      | hour for daily spam learning                                                                                        |
 | CRON_MINUTE       | 30                     | minute for daily spam learning                                                                                      |
 | TZ                | UTC                    | time zone                                                                                                           |
-| USERNAME          | debian-spamd           | username to run spammassin-daemon                                                                                   |
+| USERNAME          | debian-spamd           | username to run the spamassassin daemon                                                                             |
 | HAM_BATCH_SIZE    | 50                     | max amount of ham messages to learn per learning run                                                                |
 | SPAM_BATCH_SIZE   | 50                     | max amount of spam messages to learn per learning run                                                               |
 | FILTER_BATCH_SIZE | 50                     | max amount of messages to filter per run                                                                            |
 | MAX_MAIL_SIZE     | 120000                 | mails bigger than this size will be skipped by SA. (BYTES)                                                          |
-| EXTRA_OPTIONS     |                        | additional options for spamasssassin                                                                                |
+| EXTRA_OPTIONS     |                        | additional options for spamassassin                                                                                 |
 | PYZOR_SITE        | public.pyzor.org:24441 | pyzor URI                                                                                                           |
 | DETAILED_LOGGING  | false                  | enables verbose logging of isbg/SA                                                                                  |
-| LIST_FOLDERS      | false                  | Print list of mailboxes and folders on startup. Settings this to "only" will terminate the container after listing. |
+| LIST_FOLDERS      | false                  | Print list of mailboxes and folders on startup. Setting this to "only" will terminate the container after listing.  |
 | INTERVAL_MINUTES  | 1                      | Interval in minutes in which the spam search should be run                                                          |
 
 ## Custom SpamAssassin user preferences
@@ -84,6 +86,8 @@ score BAYES_99 9.0
 ```
 
 Your `user_prefs` file should be located at `/var/lib/spamassassin/.spamassassin/user_prefs` (in the `.spamassassin` subfolder of the mounted volume `/var/lib/spamassassin/`).
+
+On the first run SpamAssassin creates a commented template at this path automatically (via `--create-prefs`), so you can edit it in place instead of creating it from scratch.
 
 For a detailed explanation of available options, please refer to the official SpamAssassin configuration documentation:
 
