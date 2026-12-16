@@ -17,7 +17,7 @@ if [ ! -f /root/currentState/startupDone ]; then
       cd ~$USERNAME
       mkdir -p .razor .spamassassin .pyzor"
   if [ ! -f /var/lib/spamassassin/.razor/identity ]; then
-    su $USERNAME razor-admin -register -l
+    su -c "razor-admin -register -l" $USERNAME
   fi
   su $USERNAME bash -c"
     cd ~$USERNAME
