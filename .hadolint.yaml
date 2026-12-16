@@ -1,0 +1,20 @@
+# hadolint configuration for the docker_isbg Dockerfile.
+#
+# Only these rules are ignored (key must be "ignored" for hadolint 2.x),
+# each for a documented reason. Everything else must pass (enforced by
+# tests/test-lint.sh).
+
+ignored:
+  - DL3008
+  # Pin versions in apt-get install: the functionally relevant packages
+  # (spamd, spamc, pyzor, razor, imapfilter, python3, isbg) are pinned via
+  # ARG. Small helper packages (curl, gpg, ca-certificates, ...) intentionally
+  # track the Debian repository so they receive security updates.
+
+  - DL3025
+  # Use arguments JSON notation for CMD/ENTRYPOINT: the HEALTHCHECK keeps the
+  # simpler shell form.
+
+  - DL3064
+  # Potentially sensitive data in ARG/ENV: false positive for this project -
+  # the ENV block contains only scheduling/batch-size knobs, no credentials.

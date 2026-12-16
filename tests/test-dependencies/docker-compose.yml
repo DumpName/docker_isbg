@@ -1,0 +1,54 @@
+# Throwaway test infrastructure for tests/test-e2e.sh.
+#
+# The test containers are defined here (declaratively); the orchestration
+# script (builds, cert generation, phases, assertions, cleanup) lives in
+# test-e2e.sh, which sets E2E_WORKDIR for the bind mounts.
+#
+# Services:
+#   dovecot-test  mock IMAP server (pinned: dovecot.conf matches 2.4.x syntax)
+#   isbg-e2e      the image under test (built by the script: base + test CA)
+#   populate      one-shot tool that seeds test messages (profile "tools",
+#                 invoked via `docker compose --profile tools run --rm`)
+
+services:
+  dovecot-test:
+    image: dovecot/dovecot:2.4.5
+    container_name: dovecot-test # must match testaccount.conf "server" + cert CN
+    user: root
+    volumes:
+      - ./dovecot/dovecot.conf:/etc/dovecot/dovecot.conf:ro
+      - ./dovecot/users.passwd:/etc/dovecot/users.passwd:ro
+      - ${E2E_WORKDIR:?E2E_WORKDIR must be set}/ssl:/ssl:ro
+      - ${E2E_WORKDIR:?E2E_WORKDIR must be set}/mail:/var/mail
+    networks:
+      - isbg-e2e
+
+  isbg-e2e:
+    image: docker-isbg:e2e-ca # built by test-e2e.sh (base image + test CA trust)
+    container_name: isbg-e2e
+    depends_on:
+      - dovecot-test
+    environment:
+      TZ: UTC
+      DETAILED_LOGGING: "true"
+      INTERVAL_MINUTES: "60"
+      CRON_HOUR: "3"
+      CRON_MINUTE: "30"
+    volumes:
+      - ./dovecot/testaccount.conf:/var/lib/mailaccounts/testaccount.conf:ro
+      - ${E2E_WORKDIR:?E2E_WORKDIR must be set}/vol:/var/lib/spamassassin
+    networks:
+      - isbg-e2e
+
+  populate:
+    image: docker-isbg:e2e-base
+    profiles: [tools]
+    entrypoint: ["/usr/local/pythonVenv/bin/python", "/work/populate.py"]
+    volumes:
+      - ./dovecot:/work:ro
+    networks:
+      - isbg-e2e
+
+networks:
+  isbg-e2e:
+    name: isbg-e2e-net

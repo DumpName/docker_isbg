@@ -1,0 +1,21 @@
+name: Tests
+
+on:
+  push:
+    branches: [main, dev, test]
+  pull_request:
+    branches: [main, dev]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Lint (hadolint + shellcheck)
+        run: bash tests/test.sh lint
+      - name: Image tests (build + assertions)
+        run: bash tests/test.sh image
+      - name: E2E tests (dovecot mock IMAP)
+        run: bash tests/test.sh e2e
