@@ -64,7 +64,7 @@ The following Docker Environment Variables can be set:
 | SPAM_BATCH_SIZE   | 50                     | max amount of spam messages to learn per learning run                                                               |
 | FILTER_BATCH_SIZE | 50                     | max amount of messages to filter per run                                                                            |
 | MAX_MAIL_SIZE     | 120000                 | mails bigger than this size will be skipped by SA. (BYTES)                                                          |
-| EXTRA_OPTIONS     | --nouser-config        | additional options for spamasssassin                                                                                |
+| EXTRA_OPTIONS     |                        | additional options for spamasssassin                                                                                |
 | PYZOR_SITE        | public.pyzor.org:24441 | pyzor URI                                                                                                           |
 | DETAILED_LOGGING  | false                  | enables verbose logging of isbg/SA                                                                                  |
 | LIST_FOLDERS      | false                  | Print list of mailboxes and folders on startup. Settings this to "only" will terminate the container after listing. |
@@ -83,7 +83,7 @@ required_score 5.0
 score BAYES_99 9.0
 ```
 
-Your `user_prefs` file should be located in your mounted volume `/var/lib/spamassassin/`.
+Your `user_prefs` file should be located at `/var/lib/spamassassin/.spamassassin/user_prefs` (in the `.spamassassin` subfolder of the mounted volume `/var/lib/spamassassin/`).
 
 For a detailed explanation of available options, please refer to the official SpamAssassin configuration documentation:
 

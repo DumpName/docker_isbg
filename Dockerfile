@@ -15,7 +15,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
     HAM_BATCH_SIZE=50 SPAM_BATCH_SIZE=50 FILTER_BATCH_SIZE=50 \
     MAX_MAIL_SIZE=120000 \
     USERNAME=debian-spamd \
-    EXTRA_OPTIONS=--nouser-config \
+    EXTRA_OPTIONS= \
     PYZOR_SITE=public.pyzor.org:24441 \
     DETAILED_LOGGING="false" \
     LIST_FOLDERS="false" \
