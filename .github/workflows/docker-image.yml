@@ -104,7 +104,15 @@ jobs:
           branch: ${{ github.ref }}
           majorList: major
           minorList: feat, feature, minor
-          patchList: fix, bugfix, perf, style, refactor, test, tests, patch
+          # docs/ci/build/chore/revert bump patch as well: the PR-title lint
+          # (pr-title.yml) accepts them, and a merged PR must always yield a
+          # version bump — otherwise the release job fails after the image
+          # was already pushed (inconsistent state)
+          patchList: fix, bugfix, perf, style, refactor, test, tests, patch, docs, ci, build, chore, revert
+          # safety net: never fail the release when nothing is bump-worthy
+          # (e.g. a direct push with a non-conventional message) — fall back
+          # to a patch bump instead
+          noVersionBumpBehavior: patch
           skipInvalidTags: true
           prefix: v
       - name: Create Version Tag
