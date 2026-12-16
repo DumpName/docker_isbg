@@ -1,4 +1,5 @@
 /accounts/*.conf
+/accounts/*.conf.test
 /spamassassinVol/
 /.idea/
 /volumes/
