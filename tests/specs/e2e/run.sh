@@ -39,6 +39,8 @@ BASE_IMAGE="docker-isbg:e2e-base"
 CA_IMAGE="docker-isbg:e2e-ca"
 ISBG_NAME="isbg-e2e"          # container_name in the compose file
 DOVECOT_NAME="dovecot-test"   # must match testaccount.conf "server" + cert CN
+# isbg's mutual-exclusion lockfile (inside the container/volume)
+ISBG_LOCK="/var/lib/spamassassin/.cache/isbg/lock"
 
 # test data counts (single source of truth for populate + assertions)
 SPAM_COUNT=12
@@ -90,8 +92,16 @@ cleanup() {
   compose down --remove-orphans >/dev/null 2>&1 || true
   # fallback for leftovers from a crashed run (compose state lost)
   docker rm -f "$ISBG_NAME" "$DOVECOT_NAME" >/dev/null 2>&1 || true
+  # $WORK/vol + $WORK/mail hold files owned by container uids (debian-spamd,
+  # root). On Linux runners a plain `rm -rf` hits "Permission denied", so
+  # remove the contents via a root container FIRST (needs the image to still
+  # exist), then drop the (now empty, runner-owned) tree.
+  if docker image inspect "$BASE_IMAGE" >/dev/null 2>&1; then
+    docker run --rm -v "$WORK:/work" --entrypoint sh "$BASE_IMAGE" \
+      -c 'rm -rf /work' >/dev/null 2>&1 || true
+  fi
   docker rmi "$BASE_IMAGE" "$CA_IMAGE" >/dev/null 2>&1 || true
-  rm -rf "$WORK"
+  rm -rf "$WORK" >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
 
@@ -106,6 +116,27 @@ dump_state() {
 # container_running <name>
 container_running() {
   [ "$(docker inspect -f '{{.State.Running}}' "$1" 2>/dev/null)" = "true" ]
+}
+
+# wait_isbg_idle <timeout_s>
+# isbg uses a lockfile as a mutex between concurrent runs: a run creates it
+# at startup and removes it on exit, and a second run refuses to start while
+# it exists ("Lock file is present"). The container's own startup runs
+# (learnSpam/findSpam) and our docker-exec runs share this lockfile. Phase
+# assertions match isbg's EARLY log lines (e.g. "Got N mails to check",
+# logged before the scan), so a container-side isbg run can still be in
+# flight when the next phase starts. This waits until the lockfile is gone,
+# i.e. until no isbg run holds the lock.
+wait_isbg_idle() {
+  local timeout="$1" i=0
+  while [ "$i" -lt "$timeout" ]; do
+    if ! docker exec "$ISBG_NAME" test -f "$ISBG_LOCK" 2>/dev/null; then
+      return 0   # lock released — no isbg run in progress
+    fi
+    sleep 2
+    i=$((i + 2))
+  done
+  return 1
 }
 
 # wait_until <timeout_s> <desc> <cmd> [progress_cmd]
@@ -273,8 +304,11 @@ if ! wait_until 30 "isbg container running" "container_running \$ISBG_NAME"; the
   exit 1
 fi
 
-if ! wait_until "$WAIT_STARTUP" "first learning run" \
-    "log_has \$ISBG_NAME 'spams learned'" \
+# Wait for the LAST learning marker ("hams learned"): the ham isbg runs
+# after the spam isbg, so grepping for both counts right after "spams
+# learned" could race the ham marker (intermittent CI failures).
+if ! wait_until "$WAIT_STARTUP" "first learning run (spams+hams)" \
+    "log_has \$ISBG_NAME 'hams learned'" \
     "docker logs --tail 1 \$ISBG_NAME 2>&1"; then
   fail "first learning run"
   docker logs "$ISBG_NAME" 2>&1 | tail -10
@@ -320,6 +354,16 @@ step "phase 2: second run in the same container (only new mail)"
 populate_run "$DOVECOT_NAME" 143 add SPAM "$ADD_SPAM"   >/dev/null
 populate_run "$DOVECOT_NAME" 143 add HAM "$ADD_HAM"    >/dev/null
 populate_run "$DOVECOT_NAME" 143 add INBOX "$ADD_INBOX" >/dev/null
+
+# The container's startup findSpam may still be scanning (holding isbg's
+# lockfile) — phase 1's assertions matched isbg's early "Got N mails" line,
+# not its completion. Starting our own isbg run now would fail with
+# "Lock file is present" (seen in CI). Wait for the lock to be released.
+if ! wait_isbg_idle 180; then
+  fail "phase 2: isbg still holding the lockfile (container-side run not finished)"
+  dump_state
+  exit 1
+fi
 
 log "running spam trainer (bounded 300s) ..."
 # 2>&1: isbg's summary/trackfile lines go to stderr (python logging) —
@@ -371,8 +415,10 @@ if ! wait_until 30 "recreated container running" "container_running \$ISBG_NAME"
   exit 1
 fi
 
-if ! wait_until "$WAIT_STARTUP" "recreated learning run" \
-    "log_has \$ISBG_NAME 'spams learned'" \
+# Wait for the LAST learning marker ("hams learned") so both counts are
+# guaranteed to be in the log before grepping (see phase 1 note).
+if ! wait_until "$WAIT_STARTUP" "recreated learning run (spams+hams)" \
+    "log_has \$ISBG_NAME 'hams learned'" \
     "docker logs --tail 1 \$ISBG_NAME 2>&1"; then
   fail "recreated learning run"
   docker logs "$ISBG_NAME" 2>&1 | tail -10
