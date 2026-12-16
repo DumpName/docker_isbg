@@ -87,7 +87,9 @@ echo "delete isbg old lockfile if present"
 rm -f /var/lib/spamassassin/.cache/isbg/lock
 
 echo "running sa-learn"
-sa-learn --force-expire
+# As the spamd user (helper-home DB, not root's); wrapped in "su -c" so
+# sa-learn's --force-expire flag is not parsed as a su option.
+su -c "sa-learn --force-expire" $USERNAME
 
 echo "starting spamassassin"
 service spamd start
