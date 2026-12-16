@@ -41,6 +41,46 @@ function confLoader.tableHasKey( tab, key )
         return tab[ key ] ~= nil
 end
 
+-- Checks the mandatory connection settings from the README (server, username, password). Returns true, or false plus an error message.
+function confLoader.validateConf( config )
+    if type( config ) ~= "table" then
+        return false, "config is not a table"
+    end
+    local missing = {}
+    for _, key in ipairs( { "server", "username", "password" } ) do
+        if not confLoader.tableHasKey( config, key )
+                or type( config[key] ) ~= "string" or config[key] == "" then
+            table.insert( missing, key )
+        end
+    end
+    if #missing > 0 then
+        return false, "missing or empty required setting(s): " .. table.concat( missing, ", " )
+    end
+    return true
+end
+
+-- Additionally checks the mandatory folder settings (folders.inbox and folders.spam). Returns true, or false plus an error message.
+function confLoader.validateFolders( config )
+    local valid, msg = confLoader.validateConf( config )
+    if not valid then
+        return valid, msg
+    end
+    if not confLoader.tableHasKey( config, "folders" ) or type( config.folders ) ~= "table" then
+        return false, "missing or empty required setting(s): folders"
+    end
+    local missing = {}
+    for _, key in ipairs( { "inbox", "spam" } ) do
+        if not confLoader.tableHasKey( config.folders, key )
+                or type( config.folders[key] ) ~= "string" or config.folders[key] == "" then
+            table.insert( missing, "folders." .. key )
+        end
+    end
+    if #missing > 0 then
+        return false, "missing or empty required setting(s): " .. table.concat( missing, ", " )
+    end
+    return true
+end
+
 function confLoader.getVerboseOption( )
     if( os.getenv( "DETAILED_LOGGING" ) == "true" ) then
         return " --verbose"
@@ -61,6 +101,15 @@ function confLoader.escape_for_shell( str )
     str = string.gsub( str, "\\", "\\\\" ) -- Ensure backslashes are literal
     str = string.gsub( str, "'", "'\\''" ) -- Handle single quotes within the string
     return "'" .. str .. "'"
+end
+
+-- Runs a shell command and raises an error if it exits non-zero.
+-- os.execute returns true only when the command exits with code 0 and nil for any non-zero exit, so a nil return means the command failed.
+-- Raising lets the caller's pcall report the failure as an account error instead of silently continuing with a broken account.
+function confLoader.runChecked( cmd, what )
+    if not os.execute( cmd ) then
+        error( what .. " failed (non-zero exit; see isbg output above)" )
+    end
 end
 
 return confLoader
