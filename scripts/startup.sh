@@ -66,9 +66,16 @@ function main {
   echo "starting Main Loop"
   scheduledTime=$(printf "%02d:%02d" "$CRON_HOUR" "$CRON_MINUTE")
   while true; do
-    currentDay=$(date +%Y%m%d)
-    currentTime=$(date +%H:%M)
-    if [[ $currentDay -ne $(date -r /root/currentState/spamLearned +%Y%m%d) ]] && [[ ! "$currentTime" < "$scheduledTime" ]]; then
+    now=$(date +%s)
+    # Most recent scheduled occurrence: today's scheduled time if it has
+    # passed, otherwise yesterday's.
+    todaySched=$(date -d "$(date +%F) $scheduledTime" +%s)
+    if (( now >= todaySched )); then occ=$todaySched; else occ=$(( todaySched - 86400 )); fi
+    last=$(date -r /root/currentState/spamLearned +%s 2>/dev/null || echo 0)
+    # Catch-up: learn only if we have not learned since that occurrence, so a
+    # day is never skipped when the loop was busy at the exact minute (long
+    # scans, coarse INTERVAL_MINUTES) or the schedule sits near midnight.
+    if (( last < occ )); then
       learnSpam
     fi
     findSpam
