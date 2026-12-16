@@ -9,7 +9,6 @@ if [ ! -f /root/currentState/startupDone ]; then
   mv /root/imapfilter/dkjson.lua /usr/share/lua/5.4/
   mv /root/imapfilter/confLoader.lua /usr/share/lua/5.4/
   mv /root/imapfilter/imapfilterSettings.lua /usr/share/lua/5.4/
-  echo "$CRON_MINUTE $CRON_HOUR * * *   root sa-update kill -HUP \`cat /var/run/spamd.pid\`" > /etc/cron.d/sa-update
   if [ ! -d /var/lib/mailaccounts ]; then
     mkdir /var/lib/mailaccounts
   fi
@@ -48,6 +47,9 @@ function learnSpam {
   touch /root/currentState/learningSpam
   echo "updating SpamAssassin rules"
   sa-update -v --refreshmirrors
+  echo "reloading spamd to apply the updated rules"
+  service spamd reload
+  sleep 2
   /usr/bin/imapfilter -c /root/imapfilter/spamTrainer.lua
   rm /root/currentState/learningSpam
   touch /root/currentState/spamLearned
@@ -62,10 +64,11 @@ function findSpam {
 
 function main {
   echo "starting Main Loop"
+  scheduledTime=$(printf "%02d:%02d" "$CRON_HOUR" "$CRON_MINUTE")
   while true; do
     currentDay=$(date +%Y%m%d)
     currentTime=$(date +%H:%M)
-    if [[ $currentDay -ne $(date -r /root/currentState/spamLearned +%Y%m%d) ]] && [[ "$currentTime" > "03:00" ]] && [[ "$currentTime" < "04:00" ]]; then
+    if [[ $currentDay -ne $(date -r /root/currentState/spamLearned +%Y%m%d) ]] && [[ ! "$currentTime" < "$scheduledTime" ]]; then
       learnSpam
     fi
     findSpam
