@@ -25,9 +25,7 @@ if [ ! -f /root/currentState/startupDone ]; then
     razor-admin -create -conf=razor-agent.conf
     echo $PYZOR_SITE > .pyzor/servers
     chmod g-rx,o-rx .pyzor .pyzor/servers"
-  echo 'OPTIONS="--allow-tell --create-prefs --max-children 5 --helper-home-dir=/var/lib/spamassassin --username=USERNAMETOUSE --syslog=stderr EXTRA_OPTIONS"' >> /etc/default/spamd
-  sed -i "s/USERNAMETOUSE/$USERNAME/" /etc/default/spamd
-  sed -i "s/EXTRA_OPTIONS/$EXTRA_OPTIONS/" /etc/default/spamd
+  echo "OPTIONS=\"--allow-tell --create-prefs --max-children 5 --helper-home-dir=/var/lib/spamassassin --username=$USERNAME --syslog=stderr $EXTRA_OPTIONS\"" >> /etc/default/spamd
   #Clear old lock files
   rm /var/lib/spamassassin/.cache/isbg/lock 2> /dev/null
   rm /var/lib/spamassassin/.spamassassin/bayes.lock* 2> /dev/null
