@@ -1,5 +1,5 @@
 ARG ARCH=
-FROM ${ARCH}debian:trixie-20261020-slim
+FROM ${ARCH}debian:trixie-20261123-slim
 ARG BUILD_DATE
 ARG VCS_REF
 LABEL org.label-schema.build-date=$BUILD_DATE \
@@ -15,7 +15,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
     HAM_BATCH_SIZE=50 SPAM_BATCH_SIZE=50 FILTER_BATCH_SIZE=50 \
     MAX_MAIL_SIZE=120000 \
     USERNAME=debian-spamd \
-    EXTRA_OPTIONS=--nouser-config \
+    EXTRA_OPTIONS= \
     PYZOR_SITE=public.pyzor.org:24441 \
     DETAILED_LOGGING="false" \
     LIST_FOLDERS="false" \
@@ -24,20 +24,21 @@ ENV DEBIAN_FRONTEND=noninteractive \
 #Set Versions of used Software
 ARG SPAMC_VERSION=4.0.1-5
 ARG SPAMD_VERSION=4.0.1-5
-ARG DCC_VERSION=2.3.169
 ARG PYZOR_VERSION=1:1.1.2-1
 ARG RAZOR_VERSION=1:2.85-11
 ARG IMAPFILTER_VERSION=1:2.8.2+1-0.2+b1
 ARG ISBG_VERSION=2.3.1
-ARG ISBG_SHA=c51ac52864f8275d9db6bf106b0b9aa850216dc4b059e58e069f07206aeac78b
 ARG SPAMD_UID=783
 ARG PYTHON_VERSION=3.13.5-1
 
-#Install Dependencies
+# Install dependencies, configure the SpamAssassin user/daemon and set up the
+# isbg venv - then purge the build-time-only packages and clean the apt caches.
+# Everything happens in ONE layer on purpose: purging in a later layer would
+# keep the deleted files in the image forever (dead data).
 RUN apt-get update && \
     apt-get -y --no-install-recommends install \
-        wget ca-certificates cron curl gcc libc6-dev libdbd-mysql-perl \
-        libmail-dkim-perl libnet-ident-perl make gpg gpg-agent \
+        ca-certificates curl \
+        libmail-dkim-perl libnet-ident-perl gpg gpg-agent \
         python3=$PYTHON_VERSION \
         python3-pip python3-venv \
         pyzor=$PYZOR_VERSION \
@@ -45,44 +46,40 @@ RUN apt-get update && \
         imapfilter=$IMAPFILTER_VERSION \
         spamd=$SPAMD_VERSION \
         spamc=$SPAMC_VERSION && \
-    wget -O /root/dcc.tar.Z "https://www.dcc-servers.net/src/dcc/old/dcc-$DCC_VERSION.tar.Z" && \
-    tar xfvz /root/dcc.tar.Z -C /root/ && \
-    cd -- "/root/dcc-$DCC_VERSION" && \
-    CFLAGS="-O2 -fstack-protector" DCC_CFLAGS="-O2 -fstack-protector" ./configure --homedir=/var/lib/spamassassin/.dcc && make && make install && \
-    cd /root/
-# Install Spamassassin
-RUN usermod --uid $SPAMD_UID $USERNAME && \
+# SpamAssassin daemon user + config
+    usermod --uid $SPAMD_UID $USERNAME && \
     usermod --shell /bin/bash $USERNAME && \
     usermod --home /var/lib/spamassassin $USERNAME && \
     rm /etc/mail/spamassassin/local.cf && \
-# Spamassassin daemon config
-    rm -f /etc/default/spamd && echo "ENABLED=1" >> /etc/default/spamd
-# Install ISBG
-RUN mkdir /usr/local/pythonVenv && \
+    rm -f /etc/default/spamd && echo "ENABLED=1" >> /etc/default/spamd && \
+    sed -i 's/^logfile = .*$/logfile = \/dev\/stderr/g' /etc/razor/razor-agent.conf && \
+# isbg venv (--no-cache-dir: no pip cache is written, nothing to purge later)
+    mkdir /usr/local/pythonVenv && \
     python3 -m venv /usr/local/pythonVenv && \
-    source /usr/local/pythonVenv/bin/activate && \
-    python3 -m pip install isbg==$ISBG_VERSION && \
-    mkdir /root/imapfilter/
-# Configure Razor
-RUN sed -i 's/^logfile = .*$/logfile = \/dev\/stderr/g' \
-     /etc/razor/razor-agent.conf
-# cleanup
-RUN python3 -m pip cache purge && \
-    apt-get purge -y binutils libgcc-12-dev libc6-dev python-pip-whl python3-setuptools python3-pkg-resources python3-wheel \
-     linux-libc-dev make wget && \
+    /usr/local/pythonVenv/bin/pip install --no-cache-dir isbg==$ISBG_VERSION && \
+    rm /usr/local/pythonVenv/lib/python3.13/site-packages/isbg/imaputils.py && \
+# pip is only needed at build time; drop it from the venv (not used at runtime)
+    rm -rf /usr/local/pythonVenv/lib/python3.13/site-packages/pip* \
+           /usr/local/pythonVenv/bin/pip* && \
+# build-time-only packages (system pip/venv) + apt caches - gone in this same layer
+    apt-get purge -y python3-pip python3-venv \
+        python-pip-whl python3-setuptools python3-pkg-resources python3-wheel && \
     apt-get autoremove -y && \
     apt-get clean && \
-    rm -rf /var/lib/apt/lists/* /tmp/* /var/log/* && \
-    rm -rf /root/.cache/* && \
-    rm -rf "/root/dcc-$DCC_VERSION" && \
-    rm -f /root/dcc.tar.Z
+    rm -rf /var/lib/apt/lists/* /tmp/* /var/log/* /root/.cache/* && \
+# runtime-irrelevant files: perl dev headers/pod docs, package docs
+# (copyright/license files kept), man pages
+    find /usr/lib -path '*/perl/*' \( -name '*.h' -o -name '*.pod' \) -delete && \
+    find /usr/share/doc -type f ! -name copyright -delete && \
+    find /usr/share/doc -depth -type d -empty -delete && \
+    rm -rf /usr/share/man
 
-    # add imapfilter files
+# add imapfilter files (COPY creates /root/imapfilter/)
 COPY imapfilterExec/* /root/imapfilter/
 COPY spamassassinConf/* /etc/mail/spamassassin/
 COPY scripts/* /root/
-RUN rm /usr/local/pythonVenv/lib/python3.13/site-packages/isbg/imaputils.py
 RUN chmod +x /root/*.sh
+# patched isbg module (replaces the pip-installed imaputils.py)
 COPY isbg/* /usr/local/pythonVenv/lib/python3.13/site-packages/isbg/
 
 VOLUME ["/var/lib/spamassassin"]

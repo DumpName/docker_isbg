@@ -6,9 +6,16 @@ conftab = confLoader.scandir( settings.configFolder )
 print ( "Found " ..#conftab .." Config Files!" )
 
 for i, confFile in ipairs( conftab ) do
-	local config = confLoader.readConf( confFile )
 	print( "Handling config file " ..i );
-	if config ~= nil then
+	local ok, err = pcall( function( )
+		local config = confLoader.readConf( confFile )
+		if config == nil then
+			return
+		end
+		local valid, msg = confLoader.validateConf( config )
+		if not valid then
+			error( msg )
+		end
 		local imapObj = IMAP {
 			server = config.server,
 			username = config.username,
@@ -21,5 +28,8 @@ for i, confFile in ipairs( conftab ) do
 		for _, m in ipairs( mailboxes) do print( m ) end
 		print( "#######FOLDERS#######" )
 		for _, f in ipairs( folders) do print( f ) end
+	end )
+	if not ok then
+		print( "ERROR: Skipping account " .. confFile .. ": " .. tostring( err ) )
 	end
 end

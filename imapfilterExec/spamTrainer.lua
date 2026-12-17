@@ -7,9 +7,20 @@ conftab = confLoader.scandir( settings.configFolder )
 print ( "SpamTrainer Found " ..#conftab .." Config Files!" )
 
 for i, confFile in ipairs( conftab ) do
-	local config = confLoader.readConf( confFile )
 	print( "Handling config file " .. i );
-	if config ~= nil then
+	local ok, err = pcall( function()
+		local config = confLoader.readConf( confFile )
+		if config == nil then
+			return
+		end
+		local valid, msg = confLoader.validateConf( config )
+		if not valid then
+			error( msg )
+		end
+		valid, msg = confLoader.validateFolders( config )
+		if not valid then
+			error( msg )
+		end
 		local imapObj = IMAP {
 			server = config.server,
 			username = config.username,
@@ -34,7 +45,7 @@ for i, confFile in ipairs( conftab ) do
 						.. gmailOption
 						.. " \" $USERNAME" )
 			end
-			os.execute( "su -c \"" .. settings.isbgPath
+			confLoader.runChecked( "su -c \"" .. settings.isbgPath
 						.. " --imaphost " .. confLoader.escape_for_shell( config.server )
 						.. " --imapuser " .. confLoader.escape_for_shell( config.username )
 						.. " --spamc --teachonly --maxsize " .. maxMailSize
@@ -43,7 +54,7 @@ for i, confFile in ipairs( conftab ) do
 						.. " --passwdfilename " .. confFile
 						.. verboseOption
 						.. gmailOption
-						.. " \" $USERNAME"  )
+						.. " \" $USERNAME", "isbg spam training"  )
 			batchSize = os.getenv( "HAM_BATCH_SIZE" )
 			if ( confLoader.tableHasKey( config.folders, "ham" ) ) then
 				if( os.getenv( "DETAILED_LOGGING" ) == "true" ) then
@@ -58,7 +69,7 @@ for i, confFile in ipairs( conftab ) do
 							.. gmailOption
 							.. " \" $USERNAME" )
 				end
-				os.execute( "su -c \"" .. settings.isbgPath
+				confLoader.runChecked( "su -c \"" .. settings.isbgPath
 							.. " --imaphost " .. confLoader.escape_for_shell( config.server )
 							.. " --imapuser " .. confLoader.escape_for_shell( config.username )
 							.. " --spamc --teachonly --maxsize " .. maxMailSize
@@ -67,7 +78,7 @@ for i, confFile in ipairs( conftab ) do
 							.. " --passwdfilename " .. confFile
 							.. verboseOption
 							.. gmailOption
-							.. " \" $USERNAME" )
+							.. " \" $USERNAME", "isbg ham training" )
 				local hamMessages = imapObj[ config.folders.ham ]:select_all( )
 				hamMessages:move_messages( imapObj[ config.folders.inbox ] )
 				print( #hamMessages.." hams moved" )
@@ -85,7 +96,7 @@ for i, confFile in ipairs( conftab ) do
 							.. gmailOption
 							.. " \" $USERNAME" )
 				end
-				os.execute( "su -c \"" .. settings.isbgPath
+				confLoader.runChecked( "su -c \"" .. settings.isbgPath
 							.. " --imaphost " .. confLoader.escape_for_shell( config.server )
 							.. " --imapuser " .. confLoader.escape_for_shell( config.username )
 							.. " --spamc --teachonly --maxsize " .. maxMailSize
@@ -94,7 +105,7 @@ for i, confFile in ipairs( conftab ) do
 							.. " --passwdfilename " .. confFile
 							.. verboseOption
 							.. gmailOption
-							.. " \" $USERNAME" )
+							.. " \" $USERNAME", "isbg sent-mail training" )
 			end
 			if ( confLoader.tableHasKey( config, "spamLifetime" ) ) then
 				local spamMessages = imapObj[ config.folders.spam ]:is_older( config.spamLifetime )
@@ -125,5 +136,8 @@ for i, confFile in ipairs( conftab ) do
 				end
 			end
 		end
+	end )
+	if not ok then
+		print( "ERROR: Skipping account " .. confFile .. ": " .. tostring( err ) )
 	end
 end

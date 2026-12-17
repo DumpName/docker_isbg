@@ -10,7 +10,10 @@ fi
 
 service spamd status > /dev/null
 
-if [[ $? -eq 1 ]]; then
+# LSB init scripts return non-zero for every "not running" state
+# (1 = dead but pid file exists, 3 = stopped, 4 = unknown),
+# so any non-zero exit code means spamd is not healthy.
+if [[ $? -ne 0 ]]; then
   if [[ $DETAILED_LOGGING == "true" ]]; then
     >&2 echo "HELTHCHECK: spamd stopped"
   fi

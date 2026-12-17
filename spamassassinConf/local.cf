@@ -67,16 +67,7 @@ bayes_auto_learn_threshold_spam		9.0
 #   Use Pyzor
 #
 use_pyzor 1
-pyzor_options --homedir=/var/lib/spamassassin/
-
-#   DCC Settings
-#
-use_dcc 1
-# When using dccifd, socket will be search from dcc_home
-dcc_home /var/lib/spamassassin/.dcc
-dcc_timeout 8
-# If not using dccifd, dccproc is used
-dcc_path /usr/local/bin/dccproc
+pyzor_options --homedir=/var/lib/spamassassin/.pyzor
 
 #   Razor Settings
 use_razor2 1

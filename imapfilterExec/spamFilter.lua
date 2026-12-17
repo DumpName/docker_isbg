@@ -6,8 +6,22 @@ print ( "Spam Filter found " ..#conftab .." Config Files!" )
 
 for i, confFile in ipairs( conftab ) do
 	print( "Handling config file " ..i );
-	local config = confLoader.readConf( confFile )
-	if ( config ~= nil and ( ( not confLoader.tableHasKey( config, "spamHandling" ) ) or config.spamHandling == "yes" ) ) then
+	local ok, err = pcall( function()
+		local config = confLoader.readConf( confFile )
+		if config == nil then
+			return
+		end
+		local valid, msg = confLoader.validateConf( config )
+		if not valid then
+			error( msg )
+		end
+		valid, msg = confLoader.validateFolders( config )
+		if not valid then
+			error( msg )
+		end
+		if ( confLoader.tableHasKey( config, "spamHandling" ) and config.spamHandling ~= "yes" ) then
+			return
+		end
 		local imapObj = IMAP {
 			server = config.server,
 			username = config.username,
@@ -42,7 +56,7 @@ for i, confFile in ipairs( conftab ) do
 					.. gmailOption
 					.. " \" $USERNAME" )
         end
-		os.execute( "su -c \"" .. settings.isbgPath
+		confLoader.runChecked( "su -c \"" .. settings.isbgPath
 					.. " --imaphost " .. confLoader.escape_for_shell( config.server )
 					.. " --imapuser " .. confLoader.escape_for_shell( config.username )
 					.. " --partialrun " .. batchSize
@@ -52,6 +66,9 @@ for i, confFile in ipairs( conftab ) do
 					.. " --passwdfilename " .. confFile
 					.. verboseOption
 					.. gmailOption
-					.. " \" $USERNAME" )
+					.. " \" $USERNAME", "isbg filtering" )
+	end )
+	if not ok then
+		print( "ERROR: Skipping account " .. confFile .. ": " .. tostring( err ) )
 	end
 end
