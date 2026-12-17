@@ -96,6 +96,10 @@ phases, assertions, cleanup):
 1. **Phase 1** — fresh volume: the first run learns all seeded messages
    (12 spam, 8 ham) and filters all inbox messages (5 + the 8 ham-folder
    mails the trainer moves to the inbox); healthcheck turns `healthy`.
+   A **second account** (`logaccount.conf`: `spamHandling: "no"`, only
+   `folders.inbox`, `mailLifetime` + `deleteMail`) guards the regression
+   that accounts without spam handling must validate **without**
+   `folders.spam` and never trigger an isbg run.
 2. **Phase 2** — after adding 3 spam + 2 ham + 3 inbox messages, a second
    run in the same container trains/filters **only the new mail** (and the
    trackfiles keep the old uids).

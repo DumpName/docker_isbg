@@ -1,1 +1,2 @@
 test@example.test:{PLAIN}testpass:1000:1000::/var/mail/test@example.test::
+log@example.test:{PLAIN}logpass:1000:1000::/var/mail/log@example.test::

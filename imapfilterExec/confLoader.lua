@@ -59,7 +59,9 @@ function confLoader.validateConf( config )
     return true
 end
 
--- Additionally checks the mandatory folder settings (folders.inbox and folders.spam). Returns true, or false plus an error message.
+-- Additionally checks the folder settings. folders.inbox is always required;
+-- folders.spam is required only when spam handling is enabled (spamHandling
+-- not set or "yes"). Returns true, or false plus an error message.
 function confLoader.validateFolders( config )
     local valid, msg = confLoader.validateConf( config )
     if not valid then
@@ -68,8 +70,12 @@ function confLoader.validateFolders( config )
     if not confLoader.tableHasKey( config, "folders" ) or type( config.folders ) ~= "table" then
         return false, "missing or empty required setting(s): folders"
     end
+    local required = { "inbox" }
+    if ( not confLoader.tableHasKey( config, "spamHandling" ) ) or config.spamHandling == "yes" then
+        table.insert( required, "spam" )
+    end
     local missing = {}
-    for _, key in ipairs( { "inbox", "spam" } ) do
+    for _, key in ipairs( required ) do
         if not confLoader.tableHasKey( config.folders, key )
                 or type( config.folders[key] ) ~= "string" or config.folders[key] == "" then
             table.insert( missing, "folders." .. key )

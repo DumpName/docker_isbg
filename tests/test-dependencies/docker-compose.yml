@@ -36,6 +36,9 @@ services:
       CRON_MINUTE: "30"
     volumes:
       - ./dovecot/testaccount.conf:/var/lib/mailaccounts/testaccount.conf:ro
+      # second account: spam handling disabled, no folders.spam (regression
+      # guard for validateFolders — must not require a spam folder then)
+      - ./dovecot/logaccount.conf:/var/lib/mailaccounts/logaccount.conf:ro
       - ${E2E_WORKDIR:?E2E_WORKDIR must be set}/vol:/var/lib/spamassassin
     networks:
       - isbg-e2e

@@ -49,6 +49,8 @@ INBOX_COUNT=5
 ADD_SPAM=3
 ADD_HAM=2
 ADD_INBOX=3
+LOG_INBOX_COUNT=3   # second account (log mailbox, spam handling off)
+LOG_USER="log@example.test"
 
 # wait budgets (seconds) — the first cycle includes sa-update, razor
 # registration and per-message scanning, so keep these generous
@@ -288,6 +290,13 @@ if ! populate_run "$DOVECOT_NAME" 143 initial "$SPAM_COUNT" "$HAM_COUNT" "$INBOX
 fi
 pass "messages populated"
 
+step "populate log-mailbox account (${LOG_INBOX_COUNT} inbox mails, spam handling off, no spam folder)"
+if ! populate_run "$DOVECOT_NAME" 143 logseed "$LOG_INBOX_COUNT"; then
+  fail "populate log account"
+  exit 1
+fi
+pass "log account populated"
+
 # ---------------------------------------------------------------- phase 1
 step "phase 1: first run on fresh volume (learns/filters everything)"
 log "starting ${ISBG_NAME} ..."
@@ -347,6 +356,33 @@ if wait_until "$WAIT_SHORT" "container healthy" \
   pass "healthcheck reports healthy"
 else
   fail "healthcheck did not become healthy"
+fi
+
+# --- log-mailbox account (spamHandling=no, NO folders.spam) ---
+# Regression guard: accounts with spam handling disabled must validate
+# without folders.spam (only folders.inbox is required) and must never
+# trigger an isbg run. Before the fix, validateFolders rejected such
+# accounts with "missing or empty required setting(s): folders.spam".
+step "phase 1: log-mailbox account (no spam handling, no spam folder)"
+if wait_until "$WAIT_SHORT" "log account mailLifetime marker" \
+    "log_has \$ISBG_NAME '0 old mails deleted'" \
+    "docker logs --tail 1 \$ISBG_NAME 2>&1"; then
+  pass "log account processed mailLifetime without a spam folder"
+else
+  fail "log account: '0 old mails deleted' marker missing (account skipped?)"
+fi
+logs=$(docker logs "$ISBG_NAME" 2>&1)
+if grep -q "ERROR: Skipping account" <<<"$logs"; then
+  fail "an account was skipped with an error"
+  grep "ERROR: Skipping account" <<<"$logs" | sed 's/^/   /'
+else
+  pass "no account skipped with an error"
+fi
+if grep -q "$LOG_USER" <<<"$logs"; then
+  fail "isbg ran for the log account (spam handling must be off)"
+  grep "$LOG_USER" <<<"$logs" | head -3 | sed 's/^/   /'
+else
+  pass "isbg never ran for the log account"
 fi
 
 # ---------------------------------------------------------------- phase 2
@@ -448,6 +484,14 @@ if wait_until "$WAIT_SHORT" "recreated filtering run" \
   fi
 else
   fail "recreated filtering run"
+fi
+
+# Global re-check over ALL phases: no account may ever be skipped with a
+# validation/runtime error (the log-mailbox regression must not reappear in
+# later startup runs either).
+if log_has "$ISBG_NAME" "ERROR: Skipping account"; then
+  fail "an account was skipped with an error during the run"
+  docker logs "$ISBG_NAME" 2>&1 | grep "ERROR: Skipping account" | sed 's/^/   /'
 fi
 
 echo

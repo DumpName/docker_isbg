@@ -11,6 +11,8 @@ Actions:
   probe                          login only (readiness check)
   initial <spam> <ham> <inbox>   create Spam/Ham folders + seed messages
   add SPAM|HAM|INBOX <count>     append messages to the given folder
+  logseed <inbox>                seed the log-mailbox account's INBOX
+                                 (second user, no Spam/Ham folders)
 """
 import imaplib
 import sys
@@ -21,6 +23,9 @@ from email.utils import formatdate, make_msgid
 
 USER = "test@example.test"
 PASS = "testpass"
+# second account used by the e2e suite: spam handling disabled, no spam folder
+LOG_USER = "log@example.test"
+LOG_PASS = "logpass"
 
 FOLDERS = {"SPAM": "Spam", "HAM": "Ham", "INBOX": "INBOX"}
 
@@ -29,10 +34,10 @@ def unique():
     return uuid.uuid4().hex + str(int(time.time() * 1000000))
 
 
-def make_mail(subject, body):
+def make_mail(subject, body, to=USER):
     m = EmailMessage()
     m["From"] = "sender@example.org"
-    m["To"] = USER
+    m["To"] = to
     m["Subject"] = subject
     m["Date"] = formatdate(localtime=True)
     m["Message-ID"] = make_msgid(domain="example.org")
@@ -40,17 +45,17 @@ def make_mail(subject, body):
     return m.as_bytes()
 
 
-def connect(host, port):
+def connect(host, port, user=USER, password=PASS):
     M = imaplib.IMAP4(host, port)
-    M.login(USER, PASS)
+    M.login(user, password)
     return M
 
 
-def append(M, folder, count, prefix):
+def append(M, folder, count, prefix, to=USER):
     for i in range(count):
         subject = "{} mail {} {}".format(prefix, i, unique()[:8])
         body = "unique test content {} {}".format(prefix, unique())
-        typ, resp = M.append(folder, (), None, make_mail(subject, body))
+        typ, resp = M.append(folder, (), None, make_mail(subject, body, to))
         if typ != "OK":
             print("APPEND FAILED to {}: {}".format(folder, resp))
             sys.exit(1)
@@ -59,7 +64,10 @@ def append(M, folder, count, prefix):
 
 def main():
     host, port, action = sys.argv[1], int(sys.argv[2]), sys.argv[3]
-    M = connect(host, port)
+    user, password = USER, PASS
+    if action == "logseed":
+        user, password = LOG_USER, LOG_PASS
+    M = connect(host, port, user, password)
     try:
         if action == "probe":
             pass
@@ -77,6 +85,9 @@ def main():
         elif action == "add":
             folder, count = FOLDERS[sys.argv[4]], int(sys.argv[5])
             append(M, folder, count, "added-" + folder)
+        elif action == "logseed":
+            # INBOX is auto-created by dovecot on first append
+            append(M, "INBOX", int(sys.argv[4]), "log-inbox", LOG_USER)
         else:
             print("unknown action: {}".format(action))
             sys.exit(1)
